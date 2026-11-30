@@ -82,7 +82,7 @@ Run the application (defaults to the `dev` profile):
 
 The API will be available at `http://localhost:8080`, with interactive API docs at `http://localhost:8080/swagger-ui/index.html`.
 
-In the `dev` profile the backend subscribes to the vital sign telemetry on `ws://localhost:9001`, so readings published by the [IoT simulator](https://github.com/upc-pre-202620-1asi0238-13980-Healthify/guardian-plus-iot-simulator) show up in the live view without extra setup.
+In the `dev` profile the backend subscribes to the vital sign telemetry on `ws://localhost:9001`, so readings published by the [IoT simulator](https://github.com/upc-pre-202620-1asi0238-13980-Healthify/guardian-plus-iot-simulator) show up in the live view without extra setup. On the same broker it publishes every wearable link and unlink (`guardian/devices/linked`, `guardian/devices/unlinked`), so the simulator starts or stops a device as soon as it is linked from the app.
 
 ### Run the whole stack in Docker
 
@@ -97,7 +97,7 @@ docker compose -f docker-compose.dev.yml --profile full up -d --build
 | Backend | `guardian-plus-backend` | `http://localhost:8080` |
 | IoT simulator | `guardian-plus-simulator` | `http://localhost:5055` (port 5000 is taken by AirPlay on macOS) |
 
-The simulator loads the wearable devices once at startup, so it waits until the backend is up. Stop everything with `docker compose -f docker-compose.dev.yml --profile full down`.
+The simulator loads the wearable devices at startup, so it waits until the backend is up; devices linked or unlinked later reach it through the broker. Stop everything with `docker compose -f docker-compose.dev.yml --profile full down`.
 
 To reach the local backend from the mobile app on the emulator, point it to `http://10.0.2.2:8080/api/v1/` (the emulator's alias for the host machine; debug builds hold the local network permission Android 17 requires). On a physical phone over USB, use `http://127.0.0.1:8080/api/v1/` plus `adb reverse tcp:8080 tcp:8080`.
 

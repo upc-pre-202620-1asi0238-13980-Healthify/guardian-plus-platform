@@ -44,7 +44,7 @@ public class InMemoryWearableDeviceRepository implements WearableDeviceRepositor
     }
 
     @Override
-    public void delete(WearableDeviceId id) {
-        store.delete(id);
+    public void delete(WearableDevice device) {
+        store.delete(device);
     }
 }

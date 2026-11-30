@@ -2,6 +2,7 @@ package com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates
 
 import com.healthify.guardian.platform.healthmonitoring.domain.model.commands.LinkWearableDeviceCommand;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.events.WearableDeviceLinkedEvent;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.events.WearableDeviceUnlinkedEvent;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.CareRecipientProfileId;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.DeviceType;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,21 @@ class WearableDeviceTest {
                 .isInstanceOfSatisfying(WearableDeviceLinkedEvent.class, event -> {
                     assertThat(event.wearableDeviceId()).isEqualTo(device.getId());
                     assertThat(event.careRecipientProfileId()).isEqualTo(new CareRecipientProfileId(RECIPIENT));
+                });
+    }
+
+    @Test
+    void unlinkingRegistersTheWearableDeviceUnlinkedEvent() {
+        var device = new WearableDevice(new LinkWearableDeviceCommand(RECIPIENT, "GP-0001", "WRISTBAND"));
+        device.clearDomainEvents();
+
+        device.unlink();
+
+        assertThat(device.domainEvents()).singleElement()
+                .isInstanceOfSatisfying(WearableDeviceUnlinkedEvent.class, event -> {
+                    assertThat(event.wearableDeviceId()).isEqualTo(device.getId());
+                    assertThat(event.serialNumber()).isEqualTo(device.getSerialNumber());
+                    assertThat(event.unlinkedAt()).isNotNull();
                 });
     }
 

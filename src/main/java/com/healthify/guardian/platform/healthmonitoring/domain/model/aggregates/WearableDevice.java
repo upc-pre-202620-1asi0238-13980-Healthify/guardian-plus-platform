@@ -2,6 +2,7 @@ package com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates
 
 import com.healthify.guardian.platform.healthmonitoring.domain.model.commands.LinkWearableDeviceCommand;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.events.WearableDeviceLinkedEvent;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.events.WearableDeviceUnlinkedEvent;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.CareRecipientProfileId;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.DeviceType;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.SerialNumber;
@@ -48,6 +49,13 @@ public class WearableDevice extends AbstractDomainAggregateRoot<WearableDevice> 
         this.createdAt = now;
         this.updatedAt = now;
         registerDomainEvent(new WearableDeviceLinkedEvent(id, careRecipientProfileId, serialNumber, linkedAt));
+    }
+
+    /**
+     * Unlinks the device from its care recipient, right before it is removed. Registers {@link WearableDeviceUnlinkedEvent}.
+     */
+    public void unlink() {
+        registerDomainEvent(new WearableDeviceUnlinkedEvent(id, careRecipientProfileId, serialNumber, Instant.now()));
     }
 
     /** Whether the device may report readings for the given care recipient. */
