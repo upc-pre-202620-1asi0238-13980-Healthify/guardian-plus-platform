@@ -59,7 +59,9 @@ public class WearableDeviceRepositoryImpl implements WearableDeviceRepository {
     }
 
     @Override
-    public void delete(WearableDeviceId id) {
-        persistenceRepository.deleteById(id.value());
+    public void delete(WearableDevice device) {
+        persistenceRepository.deleteById(device.getId().value());
+        device.domainEvents().forEach(eventPublisher::publishEvent);
+        device.clearDomainEvents();
     }
 }

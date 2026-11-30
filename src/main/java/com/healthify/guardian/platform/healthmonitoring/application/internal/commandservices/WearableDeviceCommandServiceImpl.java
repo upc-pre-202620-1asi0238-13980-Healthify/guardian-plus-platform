@@ -45,7 +45,8 @@ public class WearableDeviceCommandServiceImpl implements WearableDeviceCommandSe
         if (device.isEmpty()) {
             return Result.failure(ApplicationError.notFound("WearableDevice", command.wearableDeviceId().value().toString()));
         }
-        wearableDeviceRepository.delete(command.wearableDeviceId());
+        device.get().unlink();
+        wearableDeviceRepository.delete(device.get());
         return Result.success(device.get());
     }
 }

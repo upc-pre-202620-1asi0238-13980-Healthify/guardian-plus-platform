@@ -3,6 +3,7 @@ package com.healthify.guardian.platform.healthmonitoring.application.internal.co
 import com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates.WearableDevice;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.commands   .LinkWearableDeviceCommand;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.commands.UnlinkWearableDeviceCommand;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.events.WearableDeviceUnlinkedEvent;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.WearableDeviceId;
 import com.healthify.guardian.platform.healthmonitoring.domain.repositories.WearableDeviceRepository;
 import com.healthify.guardian.platform.shared.application.result.Result;
@@ -55,7 +56,8 @@ class WearableDeviceCommandServiceImplTest {
         var result = service.handle(new UnlinkWearableDeviceCommand(device.getId()));
 
         assertThat(result.isSuccess()).isTrue();
-        verify(wearableDeviceRepository).delete(device.getId());
+        verify(wearableDeviceRepository).delete(device);
+        assertThat(device.domainEvents()).last().isInstanceOf(WearableDeviceUnlinkedEvent.class);
     }
 
     @Test

@@ -45,8 +45,11 @@ class InMemoryAggregateStore<K, A extends AbstractDomainAggregateRoot<A>> {
         return aggregates;
     }
 
-    void delete(K id) {
-        items.remove(id);
+    void delete(A aggregate) {
+        items.remove(idOf.apply(aggregate));
+        var events = List.copyOf(aggregate.domainEvents());
+        aggregate.clearDomainEvents();
+        events.forEach(eventPublisher::publishEvent);
     }
 
     Optional<A> findById(K id) {

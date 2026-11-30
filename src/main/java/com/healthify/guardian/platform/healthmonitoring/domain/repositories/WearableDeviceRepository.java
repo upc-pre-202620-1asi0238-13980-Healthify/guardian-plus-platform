@@ -26,5 +26,8 @@ public interface WearableDeviceRepository {
      */
     List<WearableDevice> findAll();
 
-    void delete(WearableDeviceId id);
+    /**
+     * Removes the device and publishes the domain events it registered (unlinking).
+     */
+    void delete(WearableDevice device);
 }
