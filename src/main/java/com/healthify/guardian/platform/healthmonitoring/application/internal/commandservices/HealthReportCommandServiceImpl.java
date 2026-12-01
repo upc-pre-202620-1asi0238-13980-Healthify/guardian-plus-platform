@@ -13,10 +13,12 @@ import com.healthify.guardian.platform.shared.application.result.ApplicationErro
 import com.healthify.guardian.platform.shared.application.result.Result;
 import com.healthify.guardian.platform.shared.infrastructure.i18n.MessageResolver;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Application service that compiles health reports, on demand or as the automatic weekly summary.
@@ -31,10 +33,12 @@ public class HealthReportCommandServiceImpl implements HealthReportCommandServic
     private final VitalSignRepository vitalSignRepository;
     private final Clock clock;
 
+    // "Today" of the weekly summary is the day in the care recipients' time zone, like the days of its period
     @Autowired
     public HealthReportCommandServiceImpl(HealthReportRepository healthReportRepository,
-                                          VitalSignRepository vitalSignRepository) {
-        this(healthReportRepository, vitalSignRepository, Clock.systemUTC());
+                                          VitalSignRepository vitalSignRepository,
+                                          @Value("${health-monitoring.zone-id:America/Lima}") String zoneId) {
+        this(healthReportRepository, vitalSignRepository, Clock.system(ZoneId.of(zoneId)));
     }
 
     public HealthReportCommandServiceImpl(HealthReportRepository healthReportRepository,

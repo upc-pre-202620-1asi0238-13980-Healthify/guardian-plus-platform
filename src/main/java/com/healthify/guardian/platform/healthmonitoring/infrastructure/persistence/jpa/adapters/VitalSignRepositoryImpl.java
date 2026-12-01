@@ -9,12 +9,13 @@ import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobject
 import com.healthify.guardian.platform.healthmonitoring.domain.repositories.VitalSignRepository;
 import com.healthify.guardian.platform.healthmonitoring.infrastructure.persistence.jpa.assemblers.VitalSignPersistenceAssembler;
 import com.healthify.guardian.platform.healthmonitoring.infrastructure.persistence.jpa.repositories.VitalSignPersistenceRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,10 +27,16 @@ public class VitalSignRepositoryImpl implements VitalSignRepository {
 
     private final VitalSignPersistenceRepository persistenceRepository;
     private final ApplicationEventPublisher eventPublisher;
+    // The days of a period are the care recipient's days, not UTC ones: an evening reading in Lima is already the
+    // next day in UTC
+    private final ZoneId zone;
 
-    public VitalSignRepositoryImpl(VitalSignPersistenceRepository persistenceRepository, ApplicationEventPublisher eventPublisher) {
+    public VitalSignRepositoryImpl(VitalSignPersistenceRepository persistenceRepository,
+                                   ApplicationEventPublisher eventPublisher,
+                                   @Value("${health-monitoring.zone-id:America/Lima}") String zoneId) {
         this.persistenceRepository = persistenceRepository;
         this.eventPublisher = eventPublisher;
+        this.zone = ZoneId.of(zoneId);
     }
 
     @Override
@@ -76,8 +83,8 @@ public class VitalSignRepositoryImpl implements VitalSignRepository {
 
     @Override
     public List<VitalSign> findByCareRecipientProfileIdAndPeriod(CareRecipientProfileId careRecipientProfileId, DateRange period) {
-        var from = period.startDate().atStartOfDay(ZoneOffset.UTC).toInstant();
-        var to = period.endDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        var from = period.startInstant(zone);
+        var to = period.endInstantExclusive(zone);
         return persistenceRepository
                 .findByCareRecipientProfileIdAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(
                         careRecipientProfileId, from, to)
