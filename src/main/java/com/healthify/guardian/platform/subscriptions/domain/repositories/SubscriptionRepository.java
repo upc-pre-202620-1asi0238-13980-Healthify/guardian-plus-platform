@@ -16,6 +16,12 @@ public interface SubscriptionRepository {
     Optional<Subscription> findActiveBySubscriberId(
             SubscriberId subscriberId);
 
+    /**
+     * The subscription the subscriber has now: active, being cancelled or waiting for its first payment.
+     */
+    Optional<Subscription> findCurrentBySubscriberId(
+            SubscriberId subscriberId);
+
     Subscription save(
             Subscription subscription);
 

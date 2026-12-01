@@ -18,6 +18,7 @@ import com.healthify.guardian.platform.subscriptions.domain.repositories.PlanRep
 import com.healthify.guardian.platform.subscriptions.domain.repositories.SubscriptionRepository;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyPlanChangeCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyScheduledPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.AssignDefaultPlanCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelScheduledPlanChangeCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.entities.Plan;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RenewSubscriptionCommand;
@@ -190,6 +191,46 @@ public class SubscriptionCommandServiceImpl
                     )
             );
         }
+    }
+
+    @Override
+    public Result<Subscription, ApplicationError> handle(
+            AssignDefaultPlanCommand command
+    ) {
+
+        var current =
+                subscriptionRepository.findCurrentBySubscriberId(
+                        new SubscriberId(command.subscriberId())
+                );
+
+        // Whoever already has a subscription (even one waiting for its payment) keeps it
+        if (current.isPresent()) {
+            return Result.success(current.get());
+        }
+
+        // The free plan of the catalog: Esencial
+        var defaultPlan =
+                planRepository.findActivePlans()
+                        .stream()
+                        .filter(Plan::isFree)
+                        .findFirst();
+
+        if (defaultPlan.isEmpty()) {
+
+            return Result.failure(
+                    ApplicationError.businessRuleViolation(
+                            "assign-default-plan",
+                            "The catalog has no active free plan"
+                    )
+            );
+        }
+
+        return handle(
+                new RequestSubscriptionCommand(
+                        command.subscriberId(),
+                        defaultPlan.get().getId().value()
+                )
+        );
     }
 
     @Override
