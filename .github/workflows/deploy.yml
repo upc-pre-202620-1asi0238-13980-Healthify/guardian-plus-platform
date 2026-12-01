@@ -11,6 +11,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/upc-pre-202620-1asi0238-13980-healthify/guardian-plus-platform
+  SIMULATOR_IMAGE: ghcr.io/upc-pre-202620-1asi0238-13980-healthify/guardian-plus-iot-simulator
 
 jobs:
   test:
@@ -44,6 +45,23 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # The simulated wristbands run next to the API; their image is built from the simulator's develop branch
+      - uses: actions/checkout@v4
+        with:
+          repository: upc-pre-202620-1asi0238-13980-Healthify/guardian-plus-iot-simulator
+          ref: develop
+          path: simulator
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: simulator
+          push: true
+          tags: |
+            ${{ env.SIMULATOR_IMAGE }}:latest
+            ${{ env.SIMULATOR_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=simulator
+          cache-to: type=gha,mode=max,scope=simulator
+
   deploy:
     name: Deploy to Azure VM
     needs: build
@@ -65,7 +83,7 @@ jobs:
           ssh-keyscan -H "${{ vars.VM_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Upload stack files
-        run: scp deploy/compose.yaml deploy/Caddyfile "${{ vars.VM_USER }}@${{ vars.VM_HOST }}:~/guardian-plus/"
+        run: scp deploy/compose.yaml deploy/Caddyfile deploy/mosquitto.conf "${{ vars.VM_USER }}@${{ vars.VM_HOST }}:~/guardian-plus/"
 
       - name: Pull and restart
         run: |
