@@ -29,9 +29,9 @@ SELECT
     'PEN'
 FROM (
     VALUES
-        ('Guardian Basic', 0.00),
-        ('Guardian Premium', 29.90),
-        ('Cuidado Pro', 59.90)
+        ('Esencial', 0.00),
+        ('Guardian+', 19.00),
+        ('Cuidado Pro', 39.00)
 ) AS catalog(name, price_amount)
 WHERE NOT EXISTS (
     SELECT 1
@@ -48,8 +48,8 @@ BEGIN
         SELECT LOWER(name)
         FROM subscription_plans
         WHERE LOWER(name) IN (
-            'guardian basic',
-            'guardian premium',
+            'esencial',
+            'guardian+',
             'cuidado pro'
         )
         GROUP BY LOWER(name)
@@ -122,7 +122,7 @@ VALUES
 ON CONFLICT (code) DO NOTHING;
 
 
--- 3. Guardian Basic entitlements
+-- 3. Esencial entitlements
 
 INSERT INTO plan_entitlements (
     plan_id,
@@ -133,7 +133,7 @@ SELECT
     entitlement.code
 FROM subscription_plans plan
 CROSS JOIN entitlements entitlement
-WHERE LOWER(plan.name) = 'guardian basic'
+WHERE LOWER(plan.name) = 'esencial'
 AND entitlement.code IN (
     'EMERGENCY_ALERTS',
     'BASIC_REMINDERS'
@@ -141,7 +141,7 @@ AND entitlement.code IN (
 ON CONFLICT (entitlement_code, plan_id) DO NOTHING;
 
 
--- 4. Guardian Premium entitlements
+-- 4. Guardian+ entitlements
 
 INSERT INTO plan_entitlements (
     plan_id,
@@ -152,7 +152,7 @@ SELECT
     entitlement.code
 FROM subscription_plans plan
 CROSS JOIN entitlements entitlement
-WHERE LOWER(plan.name) = 'guardian premium'
+WHERE LOWER(plan.name) = 'guardian+'
 AND entitlement.code IN (
     'EMERGENCY_ALERTS',
     'BASIC_REMINDERS',
