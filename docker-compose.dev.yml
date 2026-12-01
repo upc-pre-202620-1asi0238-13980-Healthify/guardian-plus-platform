@@ -47,6 +47,11 @@ services:
       HEALTH_MONITORING_MQTT_BROKER_URL: ws://mosquitto:9001
       CARE_ROUTINES_WELLNESS_MQTT_BROKER_URL: ws://mosquitto:9001
       MOBILITY_GEOFENCING_MQTT_BROKER_URL: ws://mosquitto:9001
+      # Inside the network Postgres is always on 5432, whatever ./config says for the host
+      DATABASE_PORT: 5432
+    # Local secrets (Brevo, JWT/HMAC keys, Stripe), the same ones an IDE run loads; without them e-mails are only logged
+    volumes:
+      - ./config:/app/config:ro
     ports:
       - "8080:8080"
     depends_on:
