@@ -2,7 +2,9 @@ package com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjec
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +30,16 @@ class DateRangeTest {
         assertThat(week.contains(START.minusDays(1))).isFalse();
         assertThat(week.contains(END.plusDays(1))).isFalse();
         assertThat(week.contains(null)).isFalse();
+    }
+
+    @Test
+    void countsItsDaysInTheGivenTimeZone() {
+        DateRange week = new DateRange(START, END);
+        ZoneId lima = ZoneId.of("America/Lima");
+
+        // A day in Lima runs from 05:00 UTC to 05:00 UTC of the next day
+        assertThat(week.startInstant(lima)).isEqualTo(Instant.parse("2026-09-28T05:00:00Z"));
+        assertThat(week.endInstantExclusive(lima)).isEqualTo(Instant.parse("2026-10-05T05:00:00Z"));
     }
 
     @Test

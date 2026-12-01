@@ -10,12 +10,14 @@ import com.healthify.guardian.platform.healthmonitoring.domain.repositories.Vita
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
 public class InMemoryVitalSignRepository implements VitalSignRepository {
+
+    private static final ZoneId ZONE = ZoneId.of("America/Lima");
 
     private final InMemoryAggregateStore<VitalSignId, VitalSign> store;
 
@@ -54,8 +56,9 @@ public class InMemoryVitalSignRepository implements VitalSignRepository {
 
     @Override
     public List<VitalSign> findByCareRecipientProfileIdAndPeriod(CareRecipientProfileId careRecipientProfileId, DateRange period) {
-        var from = period.startDate().atStartOfDay(ZoneOffset.UTC).toInstant();
-        var to = period.endDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        // Same days as the JPA adapter: those of the platform's time zone
+        var from = period.startInstant(ZONE);
+        var to = period.endInstantExclusive(ZONE);
         return store.findAll(vitalSign -> vitalSign.getCareRecipientProfileId().equals(careRecipientProfileId)
                         && !vitalSign.getMeasuredAt().isBefore(from) && vitalSign.getMeasuredAt().isBefore(to))
                 .stream().sorted(Comparator.comparing(VitalSign::getMeasuredAt)).toList();
