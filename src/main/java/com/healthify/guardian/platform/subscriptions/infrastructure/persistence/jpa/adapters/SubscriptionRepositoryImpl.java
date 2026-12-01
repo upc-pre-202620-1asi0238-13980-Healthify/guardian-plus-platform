@@ -71,6 +71,27 @@ public class SubscriptionRepositoryImpl
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Subscription> findCurrentBySubscriberId(
+            SubscriberId subscriberId
+    ) {
+
+        return subscriptionPersistenceRepository
+                .findFirstBySubscriberIdAndStatusInOrderByCreatedAtDesc(
+                        subscriberId.value(),
+                        List.of(
+                                SubscriptionStatus.ACTIVE,
+                                SubscriptionStatus.CANCELLATION_SCHEDULED,
+                                SubscriptionStatus.PENDING
+                        )
+                )
+                .map(
+                        SubscriptionPersistenceAssembler
+                                ::toDomainFromPersistence
+                );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<SubscriptionId> findIdsWithScheduledPlanChangeDue(
             Instant currentDate
     ) {
