@@ -1,6 +1,10 @@
 package com.healthify.guardian.platform.subscriptions.infrastructure.payments.stripe;
 
 import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmRenewalPaymentCommand;
+import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmPlanChangePaymentCommand;
+import com.healthify.guardian.platform.subscriptions.application.commandservices.PlanChangePaymentConfirmedHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmSubscriptionPaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.FailRenewalPaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.FailSubscriptionPaymentCommand;
@@ -45,6 +49,14 @@ public class StripeWebhookService {
     private static final String METADATA_PURPOSE =
             "purpose";
 
+    private static final String METADATA_PLAN_ID =
+            "planId";
+
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(
+                    StripeWebhookService.class
+            );
+
     private static final String DEFAULT_FAILURE_REASON =
             "Stripe payment failed";
 
@@ -62,6 +74,9 @@ public class StripeWebhookService {
     private final RenewalPaymentFailedHandler
             renewalPaymentFailedHandler;
 
+    private final PlanChangePaymentConfirmedHandler
+            planChangePaymentConfirmedHandler;
+
     private final ProcessedPaymentWebhookEventPersistenceRepository
             processedEventRepository;
 
@@ -72,6 +87,7 @@ public class StripeWebhookService {
             PaymentFailedHandler paymentFailedHandler,
             RenewalPaymentConfirmedHandler renewalPaymentConfirmedHandler,
             RenewalPaymentFailedHandler renewalPaymentFailedHandler,
+            PlanChangePaymentConfirmedHandler planChangePaymentConfirmedHandler,
             ProcessedPaymentWebhookEventPersistenceRepository
                     processedEventRepository
     ) {
@@ -102,6 +118,11 @@ public class StripeWebhookService {
         this.renewalPaymentFailedHandler =
                 Objects.requireNonNull(
                         renewalPaymentFailedHandler
+                );
+
+        this.planChangePaymentConfirmedHandler =
+                Objects.requireNonNull(
+                        planChangePaymentConfirmedHandler
                 );
 
         this.processedEventRepository =
@@ -281,9 +302,30 @@ public class StripeWebhookService {
             );
         }
 
+        // The plan a plan change moves to; only that purpose needs it
+        UUID planId = null;
+
+        if (purpose == PaymentPurpose.PLAN_CHANGE) {
+
+            try {
+                planId =
+                        UUID.fromString(
+                                metadata.get(
+                                        METADATA_PLAN_ID
+                                )
+                        );
+            } catch (IllegalArgumentException | NullPointerException exception) {
+                throw new IllegalStateException(
+                        "Stripe PaymentIntent planId metadata is missing or invalid",
+                        exception
+                );
+            }
+        }
+
         return new PaymentMetadata(
                 subscriptionId,
-                purpose
+                purpose,
+                planId
         );
     }
 
@@ -306,6 +348,14 @@ public class StripeWebhookService {
                     renewalPaymentConfirmedHandler.handle(
                             new ConfirmRenewalPaymentCommand(
                                     metadata.subscriptionId(),
+                                    externalReference
+                            )
+                    );
+            case PLAN_CHANGE ->
+                    planChangePaymentConfirmedHandler.handle(
+                            new ConfirmPlanChangePaymentCommand(
+                                    metadata.subscriptionId(),
+                                    metadata.planId(),
                                     externalReference
                             )
                     );
@@ -340,6 +390,14 @@ public class StripeWebhookService {
                                     paymentIntent.getId(),
                                     failureReason
                             )
+                    );
+            // Nothing changed before the payment, so a failed one leaves the subscription as it was
+            case PLAN_CHANGE ->
+                    LOGGER.info(
+                            "Plan change payment failed. subscriptionId={}, paymentIntentId={}, reason={}",
+                            metadata.subscriptionId(),
+                            paymentIntent.getId(),
+                            failureReason
                     );
         }
     }
@@ -376,7 +434,8 @@ public class StripeWebhookService {
 
     private record PaymentMetadata(
             UUID subscriptionId,
-            PaymentPurpose purpose
+            PaymentPurpose purpose,
+            UUID planId
     ) {
     }
 }

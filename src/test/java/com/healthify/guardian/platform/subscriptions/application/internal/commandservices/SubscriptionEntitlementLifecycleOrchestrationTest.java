@@ -7,6 +7,7 @@ import com.healthify.guardian.platform.subscriptions.domain.model.aggregates.Ent
 import com.healthify.guardian.platform.subscriptions.domain.model.aggregates.Subscription;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ActivateSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyScheduledPlanChangeCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ExpireSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RequestSubscriptionCancellationCommand;
@@ -177,7 +178,7 @@ class SubscriptionEntitlementLifecycleOrchestrationTest {
     }
 
     @Test
-    void shouldSynchronizeNewPlanEntitlementsWhenPlanChanges() {
+    void shouldSynchronizeNewPlanEntitlementsOnlyWhenScheduledDowngradeApplies() {
 
         UUID subscriptionUuid =
                 UUID.randomUUID();
@@ -199,10 +200,24 @@ class SubscriptionEntitlementLifecycleOrchestrationTest {
                         newPlanUuid
                 );
 
+        // A free plan: cheaper than the current one
+        newPlan.setPrice(
+                new Money(
+                        new BigDecimal("0.00"),
+                        Currency.getInstance("PEN")
+                )
+        );
+
         when(subscriptionRepository.findById(
                 new SubscriptionId(subscriptionUuid)
         )).thenReturn(
                 Optional.of(subscription)
+        );
+
+        when(planRepository.findById(
+                new PlanId(currentPlanUuid)
+        )).thenReturn(
+                Optional.of(createPlan(currentPlanUuid))
         );
 
         when(planRepository.findById(
@@ -223,6 +238,37 @@ class SubscriptionEntitlementLifecycleOrchestrationTest {
                 result.isSuccess()
         );
 
+        // Scheduling keeps the paid entitlements
+        verify(entitlementSetCommandService, never())
+                .handle(
+                        any(SyncEntitlementsFromPlanCommand.class)
+                );
+
+        Instant paidPeriodEnd =
+                subscription.getCurrentPeriodEnd();
+
+        // The period (ended in this fixture) is over: the downgrade applies
+        var applied =
+                subscriptionCommandService.handle(
+                        new ApplyScheduledPlanChangeCommand(
+                                subscriptionUuid
+                        )
+                );
+
+        assertTrue(
+                applied.isSuccess()
+        );
+
+        assertNull(
+                subscription.getScheduledPlanId()
+        );
+
+        // A free plan starts its next period at once
+        assertEquals(
+                paidPeriodEnd,
+                subscription.getCurrentPeriodStart()
+        );
+
         verify(entitlementSetCommandService)
                 .handle(
                         eq(
@@ -233,7 +279,7 @@ class SubscriptionEntitlementLifecycleOrchestrationTest {
                         )
                 );
 
-        verify(subscriptionRepository)
+        verify(subscriptionRepository, times(2))
                 .save(subscription);
 
         assertEquals(

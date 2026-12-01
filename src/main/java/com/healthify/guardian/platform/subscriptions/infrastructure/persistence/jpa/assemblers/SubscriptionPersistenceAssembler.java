@@ -49,6 +49,12 @@ public final class SubscriptionPersistenceAssembler {
                 entity.isCancelAtPeriodEnd()
         );
 
+        subscription.setScheduledPlanId(
+                entity.getScheduledPlanId() == null
+                        ? null
+                        : new PlanId(entity.getScheduledPlanId())
+        );
+
         subscription.setCreatedAt(
                 entity.getCreatedAt()
         );
@@ -82,6 +88,9 @@ public final class SubscriptionPersistenceAssembler {
                 subscription.getCurrentPeriodStart(),
                 subscription.getCurrentPeriodEnd(),
                 subscription.isCancelAtPeriodEnd(),
+                subscription.getScheduledPlanId() == null
+                        ? null
+                        : subscription.getScheduledPlanId().value(),
                 subscription.getCreatedAt(),
                 subscription.getUpdatedAt()
         );

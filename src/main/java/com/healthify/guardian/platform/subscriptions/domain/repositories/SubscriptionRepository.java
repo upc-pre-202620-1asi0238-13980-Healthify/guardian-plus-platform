@@ -4,6 +4,8 @@ import com.healthify.guardian.platform.subscriptions.domain.model.aggregates.Sub
 import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.SubscriberId;
 import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.SubscriptionId;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface SubscriptionRepository {
@@ -16,4 +18,10 @@ public interface SubscriptionRepository {
 
     Subscription save(
             Subscription subscription);
+
+    /**
+     * Active subscriptions whose period ended with a plan change scheduled for that moment.
+     */
+    List<SubscriptionId> findIdsWithScheduledPlanChangeDue(
+            Instant currentDate);
 }

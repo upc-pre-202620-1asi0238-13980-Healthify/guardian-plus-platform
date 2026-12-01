@@ -5,6 +5,8 @@ import com.healthify.guardian.platform.shared.application.result.Result;
 import com.healthify.guardian.platform.subscriptions.domain.model.aggregates.Subscription;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ActivateSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyScheduledPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelScheduledPlanChangeCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ExpireSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RenewSubscriptionCommand;
@@ -23,6 +25,14 @@ public interface SubscriptionCommandService {
 
     Result<Subscription, ApplicationError> handle(
             ApplyPlanChangeCommand command
+    );
+
+    Result<Subscription, ApplicationError> handle(
+            CancelScheduledPlanChangeCommand command
+    );
+
+    Result<Subscription, ApplicationError> handle(
+            ApplyScheduledPlanChangeCommand command
     );
 
     Result<Subscription, ApplicationError> handle(

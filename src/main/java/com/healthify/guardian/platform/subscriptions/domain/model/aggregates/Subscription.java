@@ -20,6 +20,10 @@ public class Subscription
     private Instant currentPeriodStart;
     private Instant currentPeriodEnd;
     private boolean cancelAtPeriodEnd;
+    /**
+     * Plan a downgrade moves to once the current period ends; null when no change is scheduled.
+     */
+    private PlanId scheduledPlanId;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -86,11 +90,18 @@ public class Subscription
         this.updatedAt = updatedAt;
     }
 
-    public void changePlan(
+    /**
+     * Moves to a more expensive plan right away, once its payment is confirmed. The period stays the same, since
+     * only the difference for its remaining days was charged, unless a new one is given (an upgrade from a free
+     * plan pays a whole period). Any scheduled downgrade is dropped.
+     */
+    public void upgradePlan(
             PlanId newPlanId,
+            Instant newPeriodStart,
+            Instant newPeriodEnd,
             Instant updatedAt) {
 
-        if (!isActive()) {
+        if (status != SubscriptionStatus.ACTIVE) {
             throw new IllegalStateException(
                     "subscription.plan-change.invalid-state");
         }
@@ -102,8 +113,100 @@ public class Subscription
 
         validateTimestamp(updatedAt);
 
+        if (newPeriodStart != null || newPeriodEnd != null) {
+            validatePeriod(newPeriodStart, newPeriodEnd);
+            this.currentPeriodStart = newPeriodStart;
+            this.currentPeriodEnd = newPeriodEnd;
+        }
+
         this.planId = newPlanId;
+        this.scheduledPlanId = null;
         this.updatedAt = updatedAt;
+    }
+
+    /**
+     * Schedules a move to a cheaper plan for when the current period ends, so the period already paid keeps its
+     * plan. Replaces any change scheduled before.
+     */
+    public void schedulePlanChange(
+            PlanId newPlanId,
+            Instant updatedAt) {
+
+        if (status != SubscriptionStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "subscription.plan-change.invalid-state");
+        }
+
+        if (newPlanId == null) {
+            throw new IllegalArgumentException(
+                    "subscription.plan-id.invalid");
+        }
+
+        if (newPlanId.equals(planId)) {
+            throw new IllegalStateException(
+                    "subscription.plan-change.same-plan");
+        }
+
+        validateTimestamp(updatedAt);
+
+        this.scheduledPlanId = newPlanId;
+        this.updatedAt = updatedAt;
+    }
+
+    public void cancelScheduledPlanChange(
+            Instant updatedAt) {
+
+        if (scheduledPlanId == null) {
+            throw new IllegalStateException(
+                    "subscription.plan-change.not-scheduled");
+        }
+
+        validateTimestamp(updatedAt);
+
+        this.scheduledPlanId = null;
+        this.updatedAt = updatedAt;
+    }
+
+    public boolean hasScheduledPlanChange() {
+        return scheduledPlanId != null;
+    }
+
+    /**
+     * Whether the scheduled plan change is due: the period it waited for is over.
+     */
+    public boolean isScheduledPlanChangeDue(
+            Instant currentDate) {
+
+        validateTimestamp(currentDate);
+
+        return status == SubscriptionStatus.ACTIVE
+                && scheduledPlanId != null
+                && currentPeriodEnd != null
+                && !currentDate.isBefore(currentPeriodEnd);
+    }
+
+    /**
+     * Applies the scheduled plan change once the period ends. With a new period end (a free plan, which needs no
+     * payment) the next period starts right away; otherwise the cheaper plan waits for its renewal payment.
+     */
+    public void applyScheduledPlanChange(
+            Instant newPeriodEnd,
+            Instant currentDate) {
+
+        if (!isScheduledPlanChangeDue(currentDate)) {
+            throw new IllegalStateException(
+                    "subscription.plan-change.not-due");
+        }
+
+        if (newPeriodEnd != null) {
+            validatePeriod(currentPeriodEnd, newPeriodEnd);
+            this.currentPeriodStart = currentPeriodEnd;
+            this.currentPeriodEnd = newPeriodEnd;
+        }
+
+        this.planId = scheduledPlanId;
+        this.scheduledPlanId = null;
+        this.updatedAt = currentDate;
     }
 
     public void renew(
@@ -115,6 +218,11 @@ public class Subscription
 
             throw new IllegalStateException(
                     "subscription.renewal.invalid-state");
+        }
+
+        if (scheduledPlanId != null) {
+            throw new IllegalStateException(
+                    "subscription.renewal.plan-change-scheduled");
         }
 
         if (currentPeriodEnd == null
@@ -158,6 +266,8 @@ public class Subscription
                 SubscriptionStatus.CANCELLATION_SCHEDULED;
 
         this.cancelAtPeriodEnd = true;
+        // Nothing to move to once the subscription ends
+        this.scheduledPlanId = null;
         this.updatedAt = updatedAt;
     }
 
@@ -280,6 +390,11 @@ public class Subscription
             boolean cancelAtPeriodEnd) {
         this.cancelAtPeriodEnd =
                 cancelAtPeriodEnd;
+    }
+
+    public void setScheduledPlanId(
+            PlanId scheduledPlanId) {
+        this.scheduledPlanId = scheduledPlanId;
     }
 
     public void setCreatedAt(

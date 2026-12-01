@@ -1,19 +1,27 @@
 package com.healthify.guardian.platform.subscriptions.interfaces.rest;
 
+import com.healthify.guardian.platform.shared.application.result.ApplicationError;
+import com.healthify.guardian.platform.shared.application.result.Result;
+import com.healthify.guardian.platform.subscriptions.application.commands.InitiatePlanChangePaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.InitiateRenewalPaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.InitiateSubscriptionPaymentCommand;
+import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiatePlanChangePaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateRenewalPaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateSubscriptionPaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.SubscriptionCommandService;
 import com.healthify.guardian.platform.subscriptions.application.queryservices.SubscriptionApplicationQueryService;
+import com.healthify.guardian.platform.subscriptions.domain.model.aggregates.Subscription;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelScheduledPlanChangeCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RequestSubscriptionCancellationCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RequestSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.domain.model.queries.GetAvailableEntitlementsQuery;
 import com.healthify.guardian.platform.subscriptions.domain.model.queries.GetSubscriptionStatusQuery;
+import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.ApiErrorResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.ChangeSubscriptionPlanResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.EntitlementSetResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.PaymentInitiationResource;
+import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.PlanChangePaymentResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.RequestSubscriptionResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.SubscriptionResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.transform.EntitlementSetResourceFromEntityAssembler;
@@ -28,6 +36,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,11 +67,15 @@ public class SubscriptionController {
     private final InitiateRenewalPaymentHandler
             initiateRenewalPaymentHandler;
 
+    private final InitiatePlanChangePaymentHandler
+            initiatePlanChangePaymentHandler;
+
     public SubscriptionController(
             SubscriptionCommandService subscriptionCommandService,
             SubscriptionApplicationQueryService subscriptionQueryService,
             InitiateSubscriptionPaymentHandler initiateSubscriptionPaymentHandler,
-            InitiateRenewalPaymentHandler initiateRenewalPaymentHandler
+            InitiateRenewalPaymentHandler initiateRenewalPaymentHandler,
+            InitiatePlanChangePaymentHandler initiatePlanChangePaymentHandler
     ) {
         this.subscriptionCommandService =
                 subscriptionCommandService;
@@ -75,6 +88,9 @@ public class SubscriptionController {
 
         this.initiateRenewalPaymentHandler =
                 initiateRenewalPaymentHandler;
+
+        this.initiatePlanChangePaymentHandler =
+                initiatePlanChangePaymentHandler;
     }
 
     @PostMapping
@@ -92,7 +108,7 @@ public class SubscriptionController {
                     description = "Invalid request or business rule violation"
             )
     })
-    public ResponseEntity<SubscriptionResource> requestSubscription(
+    public ResponseEntity<?> requestSubscription(
             @Valid
             @RequestBody
             RequestSubscriptionResource resource
@@ -107,9 +123,7 @@ public class SubscriptionController {
                 );
 
         if (result.isFailure()) {
-            return ResponseEntity
-                    .badRequest()
-                    .build();
+            return toSubscriptionResponse(result);
         }
 
         var subscription =
@@ -196,22 +210,96 @@ public class SubscriptionController {
         );
     }
 
-    @PatchMapping("/{subscriptionId}/plan")
+    @PostMapping("/{subscriptionId}/plan-change/payment")
     @Operation(
-            summary = "Change subscription plan",
-            description = "Changes the plan of an active subscription"
+            summary = "Initiate a plan upgrade payment",
+            description = """
+                    Initiates the payment to move an active subscription to a more
+                    expensive plan: the price difference for the rest of the current
+                    period (the whole plan when coming from a free one). The plan
+                    changes once the payment is confirmed.
+                    """
     )
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
-                    description = "Plan changed"
+                    description = "Plan change payment initiated"
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "The plan change cannot be paid"
+            )
+    })
+    public ResponseEntity<PaymentInitiationResource>
+    initiatePlanChangePayment(
+            @PathVariable UUID subscriptionId,
+
+            @Valid
+            @RequestBody
+            PlanChangePaymentResource resource
+    ) {
+
+        var payment =
+                initiatePlanChangePaymentHandler.handle(
+                        new InitiatePlanChangePaymentCommand(
+                                subscriptionId,
+                                resource.newPlanId()
+                        )
+                );
+
+        return ResponseEntity.ok(
+                toPaymentInitiationResource(payment)
+        );
+    }
+
+    @DeleteMapping("/{subscriptionId}/scheduled-plan-change")
+    @Operation(
+            summary = "Cancel a scheduled plan change",
+            description = "Keeps the current plan after the period ends instead of the downgrade scheduled for then"
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Scheduled plan change cancelled"
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "No plan change is scheduled"
+            )
+    })
+    public ResponseEntity<?> cancelScheduledPlanChange(
+            @PathVariable UUID subscriptionId
+    ) {
+        return toSubscriptionResponse(
+                subscriptionCommandService.handle(
+                        new CancelScheduledPlanChangeCommand(
+                                subscriptionId
+                        )
+                )
+        );
+    }
+
+    @PatchMapping("/{subscriptionId}/plan")
+    @Operation(
+            summary = "Schedule a plan downgrade",
+            description = """
+                    Schedules an active subscription to move to a cheaper plan when its
+                    current period ends, so the period already paid keeps its plan. A
+                    more expensive plan is paid first instead, through
+                    /plan-change/payment.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Plan change scheduled"
             ),
             @ApiResponse(
                     responseCode = "400",
                     description = "Invalid plan change"
             )
     })
-    public ResponseEntity<SubscriptionResource> changePlan(
+    public ResponseEntity<?> changePlan(
             @PathVariable UUID subscriptionId,
 
             @Valid
@@ -219,28 +307,37 @@ public class SubscriptionController {
             ChangeSubscriptionPlanResource resource
     ) {
 
-        var result =
+        return toSubscriptionResponse(
                 subscriptionCommandService.handle(
                         new ApplyPlanChangeCommand(
                                 subscriptionId,
                                 resource.newPlanId()
                         )
-                );
+                )
+        );
+    }
 
-        if (result.isFailure()) {
+    // A failure answers with its reason, so the app can show why
+    private static ResponseEntity<?> toSubscriptionResponse(
+            Result<Subscription, ApplicationError> result
+    ) {
+        if (result instanceof Result.Failure<Subscription, ApplicationError> failure) {
+            var error = failure.error();
             return ResponseEntity
                     .badRequest()
-                    .build();
+                    .body(
+                            ApiErrorResource.badRequest(
+                                    error.details() != null
+                                            ? error.details()
+                                            : error.message()
+                            )
+                    );
         }
-
-        var subscription =
-                result.toOptional()
-                        .orElseThrow();
 
         return ResponseEntity.ok(
                 SubscriptionResourceFromEntityAssembler
                         .toResourceFromEntity(
-                                subscription
+                                result.toOptional().orElseThrow()
                         )
         );
     }

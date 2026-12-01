@@ -17,6 +17,9 @@ import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.S
 import com.healthify.guardian.platform.subscriptions.domain.repositories.PlanRepository;
 import com.healthify.guardian.platform.subscriptions.domain.repositories.SubscriptionRepository;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.ApplyScheduledPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.commands.CancelScheduledPlanChangeCommand;
+import com.healthify.guardian.platform.subscriptions.domain.model.entities.Plan;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RenewSubscriptionCommand;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.EntitlementSetCommandService;
 import com.healthify.guardian.platform.subscriptions.domain.model.commands.RevokeAllEntitlementsCommand;
@@ -128,6 +131,42 @@ public class SubscriptionCommandServiceImpl
             Subscription saved =
                     subscriptionRepository
                             .save(subscription);
+
+            // A free plan has nothing to pay, so it starts right away instead of waiting for a payment. Its
+            // entitlements belong to the stored subscription, hence after the first save.
+            if (plan.get().isFree()) {
+
+                subscription = saved;
+
+                subscription.activate(
+                        planId,
+                        now,
+                        plan.get().getBillingCycle().periodEndFrom(now),
+                        now
+                );
+
+                var entitlementResult =
+                        entitlementSetCommandService.handle(
+                                new SyncEntitlementsFromPlanCommand(
+                                        subscription.getId().value(),
+                                        planId.value()
+                                )
+                        );
+
+                if (entitlementResult.isFailure()) {
+
+                    return Result.failure(
+                            ApplicationError.businessRuleViolation(
+                                    operation,
+                                    "Unable to synchronize subscription entitlements"
+                            )
+                    );
+                }
+
+                saved =
+                        subscriptionRepository
+                                .save(subscription);
+            }
 
             return Result.success(
                     saved
@@ -367,28 +406,39 @@ public class SubscriptionCommandServiceImpl
             Subscription current =
                     subscription.get();
 
-            current.changePlan(
-                    newPlanId,
-                    Instant.now()
-            );
-
-            var entitlementResult =
-                    entitlementSetCommandService.handle(
-                            new SyncEntitlementsFromPlanCommand(
-                                    current.getId().value(),
-                                    newPlanId.value()
-                            )
+            var currentPlan =
+                    planRepository.findById(
+                            current.getPlanId()
                     );
 
-            if (entitlementResult.isFailure()) {
+            if (currentPlan.isEmpty()) {
+
+                return Result.failure(
+                        ApplicationError.notFound(
+                                "Plan",
+                                current.getPlanId()
+                                        .value()
+                                        .toString()
+                        )
+                );
+            }
+
+            // A more expensive plan is paid first; its payment applies it right away
+            if (!isCheaper(newPlan.get(), currentPlan.get())) {
 
                 return Result.failure(
                         ApplicationError.businessRuleViolation(
                                 operation,
-                                "Unable to synchronize subscription entitlements"
+                                resolve("subscription.plan-change.requires-payment")
                         )
                 );
             }
+
+            // A cheaper plan waits for the end of the period already paid
+            current.schedulePlanChange(
+                    newPlanId,
+                    Instant.now()
+            );
 
             Subscription saved =
                     subscriptionRepository.save(
@@ -417,6 +467,148 @@ public class SubscriptionCommandServiceImpl
                     )
             );
         }
+    }
+
+    @Override
+    public Result<Subscription, ApplicationError> handle(
+            CancelScheduledPlanChangeCommand command
+    ) {
+        return applyToExistingSubscription(
+                command.subscriptionId(),
+                "cancel-scheduled-plan-change",
+                Subscription::cancelScheduledPlanChange,
+                false
+        );
+    }
+
+    @Override
+    public Result<Subscription, ApplicationError> handle(
+            ApplyScheduledPlanChangeCommand command
+    ) {
+
+        final String operation =
+                "apply-scheduled-plan-change";
+
+        try {
+
+            SubscriptionId subscriptionId =
+                    new SubscriptionId(
+                            command.subscriptionId()
+                    );
+
+            var subscription =
+                    subscriptionRepository.findById(
+                            subscriptionId
+                    );
+
+            if (subscription.isEmpty()) {
+
+                return Result.failure(
+                        ApplicationError.notFound(
+                                "Subscription",
+                                subscriptionId
+                                        .value()
+                                        .toString()
+                        )
+                );
+            }
+
+            Subscription current =
+                    subscription.get();
+
+            if (!current.hasScheduledPlanChange()) {
+
+                return Result.failure(
+                        ApplicationError.businessRuleViolation(
+                                operation,
+                                resolve("subscription.plan-change.not-scheduled")
+                        )
+                );
+            }
+
+            var newPlan =
+                    planRepository.findById(
+                            current.getScheduledPlanId()
+                    );
+
+            if (newPlan.isEmpty()) {
+
+                return Result.failure(
+                        ApplicationError.notFound(
+                                "Plan",
+                                current.getScheduledPlanId()
+                                        .value()
+                                        .toString()
+                        )
+                );
+            }
+
+            // A free plan starts its next period at once; a paid one waits for its renewal payment
+            Instant newPeriodEnd =
+                    newPlan.get().isFree()
+                            ? newPlan.get()
+                            .getBillingCycle()
+                            .periodEndFrom(current.getCurrentPeriodEnd())
+                            : null;
+
+            current.applyScheduledPlanChange(
+                    newPeriodEnd,
+                    Instant.now()
+            );
+
+            var entitlementResult =
+                    entitlementSetCommandService.handle(
+                            new SyncEntitlementsFromPlanCommand(
+                                    current.getId().value(),
+                                    current.getPlanId().value()
+                            )
+                    );
+
+            if (entitlementResult.isFailure()) {
+
+                return Result.failure(
+                        ApplicationError.businessRuleViolation(
+                                operation,
+                                "Unable to synchronize subscription entitlements"
+                        )
+                );
+            }
+
+            return Result.success(
+                    subscriptionRepository.save(
+                            current
+                    )
+            );
+
+        } catch (IllegalArgumentException exception) {
+
+            return Result.failure(
+                    ApplicationError.validationError(
+                            operation,
+                            resolve(exception)
+                    )
+            );
+
+        } catch (IllegalStateException exception) {
+
+            return Result.failure(
+                    ApplicationError.businessRuleViolation(
+                            operation,
+                            resolve(exception)
+                    )
+            );
+        }
+    }
+
+    private static boolean isCheaper(
+            Plan plan,
+            Plan than
+    ) {
+        return plan.getPrice()
+                .amount()
+                .compareTo(
+                        than.getPrice().amount()
+                ) < 0;
     }
 
     @Override

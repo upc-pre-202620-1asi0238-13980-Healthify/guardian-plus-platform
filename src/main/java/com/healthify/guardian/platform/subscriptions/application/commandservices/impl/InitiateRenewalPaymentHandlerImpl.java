@@ -114,6 +114,13 @@ public class InitiateRenewalPaymentHandlerImpl
                     "Subscription scheduled for cancellation cannot be renewed"
             );
         }
+
+        // Renewing now would charge the plan that is about to be left
+        if (subscription.hasScheduledPlanChange()) {
+            throw new SubscriptionPaymentException(
+                    "A plan change is scheduled for the end of the period: cancel it to renew the current plan"
+            );
+        }
     }
 
     private void validatePlan(

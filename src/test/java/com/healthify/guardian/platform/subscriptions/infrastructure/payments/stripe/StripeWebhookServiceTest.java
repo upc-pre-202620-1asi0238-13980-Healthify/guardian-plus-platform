@@ -1,12 +1,14 @@
 package com.healthify.guardian.platform.subscriptions.infrastructure.payments.stripe;
 
 import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmRenewalPaymentCommand;
+import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmPlanChangePaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.ConfirmSubscriptionPaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commands.FailSubscriptionPaymentCommand;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.PaymentConfirmedHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.PaymentFailedHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.RenewalPaymentConfirmedHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.RenewalPaymentFailedHandler;
+import com.healthify.guardian.platform.subscriptions.application.commandservices.PlanChangePaymentConfirmedHandler;
 import com.healthify.guardian.platform.subscriptions.infrastructure.persistence.jpa.entities.ProcessedPaymentWebhookEventPersistenceEntity;
 import com.healthify.guardian.platform.subscriptions.infrastructure.persistence.jpa.repositories.ProcessedPaymentWebhookEventPersistenceRepository;
 import com.stripe.Stripe;
@@ -38,6 +40,9 @@ class StripeWebhookServiceTest {
     private RenewalPaymentFailedHandler
             renewalPaymentFailedHandler;
 
+    private PlanChangePaymentConfirmedHandler
+            planChangePaymentConfirmedHandler;
+
     private ProcessedPaymentWebhookEventPersistenceRepository
             processedEventRepository;
 
@@ -58,6 +63,9 @@ class StripeWebhookServiceTest {
         renewalPaymentFailedHandler =
                 mock(RenewalPaymentFailedHandler.class);
 
+        planChangePaymentConfirmedHandler =
+                mock(PlanChangePaymentConfirmedHandler.class);
+
         processedEventRepository =
                 mock(
                         ProcessedPaymentWebhookEventPersistenceRepository.class
@@ -70,6 +78,7 @@ class StripeWebhookServiceTest {
                         paymentFailedHandler,
                         renewalPaymentConfirmedHandler,
                         renewalPaymentFailedHandler,
+                        planChangePaymentConfirmedHandler,
                         processedEventRepository
                 );
     }
@@ -368,6 +377,64 @@ class StripeWebhookServiceTest {
                 paymentFailedHandler,
                 renewalPaymentConfirmedHandler,
                 renewalPaymentFailedHandler
+        );
+    }
+
+    @Test
+    void shouldMoveToThePaidPlanWhenAPlanChangePaymentSucceeds()
+            throws Exception {
+
+        UUID subscriptionId =
+                UUID.randomUUID();
+
+        UUID newPlanId =
+                UUID.randomUUID();
+
+        String payload =
+                createPayload(
+                        "evt_test_plan_change",
+                        "payment_intent.succeeded",
+                        "pi_test_plan_change",
+                        subscriptionId,
+                        "PLAN_CHANGE",
+                        null
+                ).replace(
+                        "\"purpose\": \"PLAN_CHANGE\"",
+                        "\"purpose\": \"PLAN_CHANGE\", \"planId\": \"" + newPlanId + "\""
+                );
+
+        service.process(
+                payload,
+                Webhook.Signature.generateSignatureHeader(
+                        payload,
+                        WEBHOOK_SECRET
+                )
+        );
+
+        ArgumentCaptor<ConfirmPlanChangePaymentCommand>
+                commandCaptor =
+                ArgumentCaptor.forClass(
+                        ConfirmPlanChangePaymentCommand.class
+                );
+
+        verify(planChangePaymentConfirmedHandler)
+                .handle(
+                        commandCaptor.capture()
+                );
+
+        assertEquals(
+                newPlanId,
+                commandCaptor.getValue().newPlanId()
+        );
+
+        assertEquals(
+                subscriptionId,
+                commandCaptor.getValue().subscriptionId()
+        );
+
+        verifyNoInteractions(
+                paymentConfirmedHandler,
+                renewalPaymentConfirmedHandler
         );
     }
 
