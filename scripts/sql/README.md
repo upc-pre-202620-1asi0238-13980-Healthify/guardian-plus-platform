@@ -10,11 +10,11 @@ de Guardian+ y sus beneficios asociados en PostgreSQL.
 
 | Plan | Precio mensual | Moneda | Beneficios |
 |---|---:|---|---:|
-| Guardian Basic | 0.00 | PEN | 2 |
-| Guardian Premium | 29.90 | PEN | 6 |
-| Cuidado Pro | 59.90 | PEN | 10 |
+| Esencial | 0.00 | PEN | 2 |
+| Guardian+ | 19.00 | PEN | 6 |
+| Cuidado Pro | 39.00 | PEN | 10 |
 
-Estos valores corresponden al catálogo inicial.
+Estos valores corresponden a la sección Precios del Landing Page.
 Los precios e identificadores de los planes existentes
 se conservan al ejecutar el script.
 
