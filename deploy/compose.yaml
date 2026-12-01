@@ -5,11 +5,51 @@ services:
     env_file: .env
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      # VM has 1 GiB of RAM
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC
-    mem_limit: 768m
+      # VM has 1 GiB of RAM, shared with Caddy, Mosquitto and the simulator
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC
+      # Telemetry (vitals, activity and sleep, location) from the broker of this same stack
+      HEALTH_MONITORING_MQTT_ENABLED: "true"
+      HEALTH_MONITORING_MQTT_BROKER_URL: ws://mosquitto:9001
+      CARE_ROUTINES_WELLNESS_MQTT_ENABLED: "true"
+      CARE_ROUTINES_WELLNESS_MQTT_BROKER_URL: ws://mosquitto:9001
+      MOBILITY_GEOFENCING_MQTT_ENABLED: "true"
+      MOBILITY_GEOFENCING_MQTT_BROKER_URL: ws://mosquitto:9001
+    mem_limit: 640m
     expose:
       - "8080"
+    depends_on:
+      - mosquitto
+    # The JRE image has no curl: the port only opens once the application has started
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  # MQTT broker for the wearables' telemetry; only reachable inside this stack
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    mem_limit: 32m
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  # Simulated wristbands: it sends telemetry for every device linked in the platform, and follows links and unlinks live
+  simulator:
+    image: ghcr.io/upc-pre-202620-1asi0238-13980-healthify/guardian-plus-iot-simulator:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    mem_limit: 96m
+    environment:
+      MQTT_HOST: mosquitto
+      BACKEND_DEVICES_URL: http://app:8080/api/v1/wearable-devices
+      EMIT_INTERVAL_SECONDS: 10
+      MQTT_MAX_RATE: 20
+    depends_on:
+      app:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
 
   caddy:
     image: caddy:2

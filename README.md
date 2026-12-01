@@ -219,7 +219,16 @@ Produces an executable JAR under `target/`.
 - **CI** (`.github/workflows/ci.yml`): builds and runs the tests on every PR to `develop` or `main`.
 - **CD** (`.github/workflows/deploy.yml`): every push to `develop` runs the tests, publishes the Docker image to GHCR and redeploys it on the Azure VM.
 
-The VM runs `deploy/compose.yaml` (the API behind Caddy, which handles HTTPS) from `~/guardian-plus`, with its settings in `~/guardian-plus/.env` (see `deploy/.env.example`). The database is Azure Database for PostgreSQL.
+The VM runs `deploy/compose.yaml` from `~/guardian-plus`, with its settings in `~/guardian-plus/.env` (see `deploy/.env.example`). The database is Azure Database for PostgreSQL. The stack has four services:
+
+| Service | Role |
+|---|---|
+| `app` | The API, published by the workflow to `ghcr.io/.../guardian-plus-platform` |
+| `caddy` | HTTPS in front of the API (ports 80 and 443) |
+| `mosquitto` | MQTT broker for the telemetry, only reachable inside the stack (`deploy/mosquitto.conf`) |
+| `simulator` | The [IoT simulator](https://github.com/upc-pre-202620-1asi0238-13980-Healthify/guardian-plus-iot-simulator), built by the workflow from its `develop` branch: it sends telemetry for every wristband linked in the platform and follows links and unlinks live |
+
+The VM has 1 GiB of RAM, so every service has a memory limit; a swap file (e.g. 2 GiB) keeps a peak from stopping the API.
 
 The workflow needs the repository variables `VM_HOST` and `VM_USER` and the secret `VM_SSH_PRIVATE_KEY`.
 
