@@ -72,7 +72,7 @@ class SubscriptionPlanChangeRenewalServiceTest {
     }
 
     @Test
-    void shouldChangePlanForActiveSubscription() {
+    void shouldScheduleDowngradeForTheEndOfThePeriod() {
 
         UUID subscriptionUuid =
                 UUID.randomUUID();
@@ -93,12 +93,6 @@ class SubscriptionPlanChangeRenewalServiceTest {
                         currentPlanUuid
                 );
 
-        Plan newPlan =
-                createPlan(
-                        newPlanUuid,
-                        true
-                );
-
         when(subscriptionRepository.findById(
                 new SubscriptionId(subscriptionUuid)
         )).thenReturn(
@@ -106,9 +100,15 @@ class SubscriptionPlanChangeRenewalServiceTest {
         );
 
         when(planRepository.findById(
+                new PlanId(currentPlanUuid)
+        )).thenReturn(
+                Optional.of(createPlan(currentPlanUuid, true, "39.00"))
+        );
+
+        when(planRepository.findById(
                 new PlanId(newPlanUuid)
         )).thenReturn(
-                Optional.of(newPlan)
+                Optional.of(createPlan(newPlanUuid, true, "19.00"))
         );
 
         var result =
@@ -127,9 +127,15 @@ class SubscriptionPlanChangeRenewalServiceTest {
                 result.toOptional()
                         .orElseThrow();
 
+        // The period already paid keeps its plan and entitlements
+        assertEquals(
+                new PlanId(currentPlanUuid),
+                updated.getPlanId()
+        );
+
         assertEquals(
                 new PlanId(newPlanUuid),
-                updated.getPlanId()
+                updated.getScheduledPlanId()
         );
 
         assertEquals(
@@ -141,13 +147,75 @@ class SubscriptionPlanChangeRenewalServiceTest {
                 updated.getUpdatedAt()
         );
 
-        verify(entitlementSetCommandService)
+        verify(entitlementSetCommandService, never())
                 .handle(
                         any(SyncEntitlementsFromPlanCommand.class)
                 );
 
         verify(subscriptionRepository)
                 .save(subscription);
+    }
+
+    @Test
+    void shouldRejectUpgradeWithoutPayment() {
+
+        UUID subscriptionUuid =
+                UUID.randomUUID();
+
+        UUID currentPlanUuid =
+                UUID.randomUUID();
+
+        UUID newPlanUuid =
+                UUID.randomUUID();
+
+        Subscription subscription =
+                createActiveSubscription(
+                        subscriptionUuid,
+                        UUID.randomUUID(),
+                        currentPlanUuid
+                );
+
+        when(subscriptionRepository.findById(
+                new SubscriptionId(subscriptionUuid)
+        )).thenReturn(
+                Optional.of(subscription)
+        );
+
+        when(planRepository.findById(
+                new PlanId(currentPlanUuid)
+        )).thenReturn(
+                Optional.of(createPlan(currentPlanUuid, true, "19.00"))
+        );
+
+        when(planRepository.findById(
+                new PlanId(newPlanUuid)
+        )).thenReturn(
+                Optional.of(createPlan(newPlanUuid, true, "39.00"))
+        );
+
+        var result =
+                subscriptionCommandService.handle(
+                        new ApplyPlanChangeCommand(
+                                subscriptionUuid,
+                                newPlanUuid
+                        )
+                );
+
+        assertTrue(
+                result.isFailure()
+        );
+
+        assertEquals(
+                new PlanId(currentPlanUuid),
+                subscription.getPlanId()
+        );
+
+        verify(
+                subscriptionRepository,
+                never()
+        ).save(
+                any(Subscription.class)
+        );
     }
 
     @Test
@@ -516,6 +584,28 @@ class SubscriptionPlanChangeRenewalServiceTest {
         ).save(
                 any(Subscription.class)
         );
+    }
+
+    private Plan createPlan(
+            UUID planUuid,
+            boolean active,
+            String price
+    ) {
+
+        Plan plan =
+                createPlan(
+                        planUuid,
+                        active
+                );
+
+        plan.setPrice(
+                new Money(
+                        new BigDecimal(price),
+                        Currency.getInstance("PEN")
+                )
+        );
+
+        return plan;
     }
 
     private Plan createPlan(

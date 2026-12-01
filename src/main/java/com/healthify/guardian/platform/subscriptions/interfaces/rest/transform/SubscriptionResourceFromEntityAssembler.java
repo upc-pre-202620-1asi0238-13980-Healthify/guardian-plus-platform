@@ -20,6 +20,9 @@ public final class SubscriptionResourceFromEntityAssembler {
                 subscription.getCurrentPeriodStart(),
                 subscription.getCurrentPeriodEnd(),
                 subscription.isCancelAtPeriodEnd(),
+                subscription.getScheduledPlanId() == null
+                        ? null
+                        : subscription.getScheduledPlanId().value(),
                 subscription.getCreatedAt(),
                 subscription.getUpdatedAt()
         );

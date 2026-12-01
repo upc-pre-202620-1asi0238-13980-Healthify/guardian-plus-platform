@@ -2,6 +2,7 @@ package com.healthify.guardian.platform.subscriptions.interfaces.rest;
 
 import com.healthify.guardian.platform.shared.application.result.Result;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateRenewalPaymentHandler;
+import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiatePlanChangePaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateSubscriptionPaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.SubscriptionCommandService;
 import com.healthify.guardian.platform.subscriptions.application.queryservices.SubscriptionApplicationQueryService;
@@ -46,6 +47,10 @@ class SubscriptionControllerValidationTest {
     private InitiateRenewalPaymentHandler
             initiateRenewalPaymentHandler;
 
+    @Mock
+    private InitiatePlanChangePaymentHandler
+            initiatePlanChangePaymentHandler;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -58,7 +63,8 @@ class SubscriptionControllerValidationTest {
                         subscriptionCommandService,
                         subscriptionQueryService,
                         initiateSubscriptionPaymentHandler,
-                        initiateRenewalPaymentHandler
+                        initiateRenewalPaymentHandler,
+                        initiatePlanChangePaymentHandler
                 );
 
         LocalValidatorFactoryBean validator =

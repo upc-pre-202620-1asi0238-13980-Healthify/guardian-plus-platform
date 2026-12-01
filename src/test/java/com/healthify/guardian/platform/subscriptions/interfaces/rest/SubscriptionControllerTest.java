@@ -3,6 +3,7 @@ package com.healthify.guardian.platform.subscriptions.interfaces.rest;
 import com.healthify.guardian.platform.shared.application.result.ApplicationError;
 import com.healthify.guardian.platform.shared.application.result.Result;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateRenewalPaymentHandler;
+import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiatePlanChangePaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.InitiateSubscriptionPaymentHandler;
 import com.healthify.guardian.platform.subscriptions.application.commandservices.SubscriptionCommandService;
 import com.healthify.guardian.platform.subscriptions.application.queryservices.SubscriptionApplicationQueryService;
@@ -19,7 +20,9 @@ import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.P
 import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.SubscriberId;
 import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.SubscriptionId;
 import com.healthify.guardian.platform.subscriptions.domain.model.valueobjects.SubscriptionStatus;
+import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.ApiErrorResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.ChangeSubscriptionPlanResource;
+import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.SubscriptionResource;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.RequestSubscriptionResource;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +55,10 @@ class SubscriptionControllerTest {
     private InitiateRenewalPaymentHandler
             initiateRenewalPaymentHandler;
 
+    @Mock
+    private InitiatePlanChangePaymentHandler
+            initiatePlanChangePaymentHandler;
+
     private SubscriptionController controller;
 
     @BeforeEach
@@ -64,7 +71,8 @@ class SubscriptionControllerTest {
                         subscriptionCommandService,
                         subscriptionQueryService,
                         initiateSubscriptionPaymentHandler,
-                        initiateRenewalPaymentHandler
+                        initiateRenewalPaymentHandler,
+                        initiatePlanChangePaymentHandler
                 );
     }
 
@@ -109,22 +117,22 @@ class SubscriptionControllerTest {
 
         assertEquals(
                 subscriptionUuid,
-                response.getBody().id()
+                ((SubscriptionResource) response.getBody()).id()
         );
 
         assertEquals(
                 subscriberUuid,
-                response.getBody().subscriberId()
+                ((SubscriptionResource) response.getBody()).subscriberId()
         );
 
         assertEquals(
                 planUuid,
-                response.getBody().planId()
+                ((SubscriptionResource) response.getBody()).planId()
         );
 
         assertEquals(
                 "PENDING",
-                response.getBody().status()
+                ((SubscriptionResource) response.getBody()).status()
         );
     }
 
@@ -156,7 +164,9 @@ class SubscriptionControllerTest {
                 response.getStatusCode()
         );
 
-        assertNull(
+        // The reason reaches the app
+        assertInstanceOf(
+                ApiErrorResource.class,
                 response.getBody()
         );
     }
@@ -200,14 +210,20 @@ class SubscriptionControllerTest {
                 response.getBody()
         );
 
+        var body =
+                assertInstanceOf(
+                        SubscriptionResource.class,
+                        response.getBody()
+                );
+
         assertEquals(
                 newPlanUuid,
-                response.getBody().planId()
+                body.planId()
         );
 
         assertEquals(
                 "ACTIVE",
-                response.getBody().status()
+                body.status()
         );
     }
 
@@ -239,8 +255,13 @@ class SubscriptionControllerTest {
                 response.getStatusCode()
         );
 
-        assertNull(
-                response.getBody()
+        // The reason reaches the app
+        assertEquals(
+                "Unable to change subscription plan",
+                assertInstanceOf(
+                        ApiErrorResource.class,
+                        response.getBody()
+                ).message()
         );
     }
 

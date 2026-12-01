@@ -11,6 +11,8 @@ public record SubscriptionResource(
         Instant currentPeriodStart,
         Instant currentPeriodEnd,
         boolean cancelAtPeriodEnd,
+        // Plan a downgrade moves to when the period ends, or null
+        UUID scheduledPlanId,
         Instant createdAt,
         Instant updatedAt
 ) {

@@ -3,6 +3,8 @@ package com.healthify.guardian.platform.subscriptions.interfaces.rest;
 import com.healthify.guardian.platform.subscriptions.application.exceptions.SubscriptionPaymentException;
 import com.healthify.guardian.platform.subscriptions.interfaces.rest.resources.ApiErrorResource;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,6 +16,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+// Ahead of the global handler, whose catch-all for RuntimeException would turn a refused payment into a 500
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(
         assignableTypes = SubscriptionController.class
 )

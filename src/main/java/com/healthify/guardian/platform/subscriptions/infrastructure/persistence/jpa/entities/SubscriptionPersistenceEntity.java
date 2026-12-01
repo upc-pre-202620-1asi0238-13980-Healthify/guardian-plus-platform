@@ -54,6 +54,10 @@ public class SubscriptionPersistenceEntity {
     @Column(name = "cancel_at_period_end", nullable = false)
     private boolean cancelAtPeriodEnd;
 
+    // The plan a downgrade moves to once the period ends; null when none is scheduled
+    @Column(name = "scheduled_plan_id")
+    private UUID scheduledPlanId;
+
     @Column(
             name = "created_at",
             nullable = false,
@@ -89,6 +93,23 @@ public class SubscriptionPersistenceEntity {
         this.updatedAt = updatedAt;
     }
 
+    public SubscriptionPersistenceEntity(
+            UUID id,
+            UUID subscriberId,
+            PlanPersistenceEntity plan,
+            SubscriptionStatus status,
+            Instant currentPeriodStart,
+            Instant currentPeriodEnd,
+            boolean cancelAtPeriodEnd,
+            UUID scheduledPlanId,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(id, subscriberId, plan, status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd, createdAt,
+                updatedAt);
+        this.scheduledPlanId = scheduledPlanId;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -115,6 +136,10 @@ public class SubscriptionPersistenceEntity {
 
     public boolean isCancelAtPeriodEnd() {
         return cancelAtPeriodEnd;
+    }
+
+    public UUID getScheduledPlanId() {
+        return scheduledPlanId;
     }
 
     public Instant getCreatedAt() {

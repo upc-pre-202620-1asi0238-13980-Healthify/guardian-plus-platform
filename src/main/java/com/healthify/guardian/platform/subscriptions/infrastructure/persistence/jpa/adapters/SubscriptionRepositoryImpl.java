@@ -14,6 +14,7 @@ import com.healthify.guardian.platform.subscriptions.infrastructure.persistence.
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,6 +67,22 @@ public class SubscriptionRepositoryImpl
                         SubscriptionPersistenceAssembler
                                 ::toDomainFromPersistence
                 );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SubscriptionId> findIdsWithScheduledPlanChangeDue(
+            Instant currentDate
+    ) {
+
+        return subscriptionPersistenceRepository
+                .findByStatusAndScheduledPlanIdIsNotNullAndCurrentPeriodEndLessThanEqual(
+                        SubscriptionStatus.ACTIVE,
+                        currentDate
+                )
+                .stream()
+                .map(entity -> new SubscriptionId(entity.getId()))
+                .toList();
     }
 
     @Override
