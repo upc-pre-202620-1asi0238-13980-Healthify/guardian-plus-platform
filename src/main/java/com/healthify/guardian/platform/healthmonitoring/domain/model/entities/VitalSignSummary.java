@@ -1,12 +1,11 @@
 package com.healthify.guardian.platform.healthmonitoring.domain.model.entities;
 
 import com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates.VitalSign;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignStatistics;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignType;
 import lombok.Getter;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -64,16 +63,22 @@ public class VitalSignSummary {
         if (readings == null || readings.isEmpty()) {
             throw new IllegalArgumentException(VALUES_EMPTY_KEY);
         }
-        var values = readings.stream().map(reading -> reading.getValue().value()).toList();
-        var sum = values.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        var average = sum.divide(BigDecimal.valueOf(values.size()), 2, RoundingMode.HALF_UP);
-        var min = values.stream().min(Comparator.naturalOrder()).orElseThrow();
-        var max = values.stream().max(Comparator.naturalOrder()).orElseThrow();
-        var outOfRange = (int) readings.stream()
-                .filter(reading -> type.classify(reading.getValue()).isOutOfRange())
-                .count();
-        return new VitalSignSummary(id, type.code(), average.doubleValue(), min.doubleValue(), max.doubleValue(),
-                values.size(), outOfRange, toStabilityIndex(outOfRange));
+        return of(id, VitalSignStatistics.of(type, readings));
+    }
+
+    /**
+     * Summarizes a vital sign type from its statistics, computed beforehand (for example by the database).
+     *
+     * @param id         position of the summary inside its report
+     * @param statistics statistics of the readings of that type
+     * @return the summary
+     */
+    public static VitalSignSummary of(Long id, VitalSignStatistics statistics) {
+        var outOfRange = Math.toIntExact(statistics.outOfRangeCount());
+        return new VitalSignSummary(id, statistics.vitalSignType().code(),
+                statistics.average().setScale(2, RoundingMode.HALF_UP).doubleValue(),
+                statistics.minimum().doubleValue(), statistics.maximum().doubleValue(),
+                Math.toIntExact(statistics.readingsCount()), outOfRange, toStabilityIndex(outOfRange));
     }
 
     public boolean isStable() {

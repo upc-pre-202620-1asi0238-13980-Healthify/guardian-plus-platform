@@ -9,6 +9,7 @@ import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobject
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.HealthReportId;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.HealthReportType;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.UserId;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignStatistics;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignType;
 import com.healthify.guardian.platform.shared.domain.model.aggregates.AbstractDomainAggregateRoot;
 import lombok.Getter;
@@ -53,18 +54,36 @@ public class HealthReport extends AbstractDomainAggregateRoot<HealthReport> {
      * @param vitalSigns the readings of the care recipient within the period, never empty
      */
     public HealthReport(GenerateHealthReportCommand command, List<VitalSign> vitalSigns) {
-        if (vitalSigns == null || vitalSigns.isEmpty()) {
+        this(summarize(command, vitalSigns), command);
+    }
+
+    /**
+     * Compiles a report from the statistics of each vital sign type, computed beforehand by the
+     * database so the readings of a long period never have to be loaded. Registers the same events
+     * as {@link #HealthReport(GenerateHealthReportCommand, List)}.
+     *
+     * @param command    the report request; {@code generatedByUserId} is null for automatic reports
+     * @param statistics one entry per vital sign type with readings in the period, never empty
+     */
+    public static HealthReport fromStatistics(GenerateHealthReportCommand command, List<VitalSignStatistics> statistics) {
+        if (statistics == null || statistics.isEmpty()) {
             throw new IllegalArgumentException(VITAL_SIGNS_EMPTY_KEY);
         }
-        this.careRecipientProfileId = new CareRecipientProfileId(command.careRecipientProfileId());
-        if (vitalSigns.stream().anyMatch(vitalSign -> !vitalSign.getCareRecipientProfileId().equals(careRecipientProfileId))) {
-            throw new IllegalArgumentException(OUT_OF_SCOPE_KEY);
+        var summaries = new ArrayList<VitalSignSummary>();
+        long position = 1;
+        for (var entry : statistics) {
+            summaries.add(VitalSignSummary.of(position++, entry));
         }
+        return new HealthReport(summaries, command);
+    }
+
+    private HealthReport(List<VitalSignSummary> summaries, GenerateHealthReportCommand command) {
+        this.careRecipientProfileId = new CareRecipientProfileId(command.careRecipientProfileId());
         this.id = HealthReportId.generate();
         this.generatedByUserId = command.generatedByUserId() == null ? null : new UserId(command.generatedByUserId());
         this.reportType = parseReportType(command.reportType());
         this.period = new DateRange(command.periodStart(), command.periodEnd());
-        this.summaries = summarize(vitalSigns);
+        this.summaries = summaries;
         this.recurrentAnomaliesCount = (int) summaries.stream().filter(VitalSignSummary::isRecurrent).count();
         this.generatedAt = Instant.now();
 
@@ -84,7 +103,14 @@ public class HealthReport extends AbstractDomainAggregateRoot<HealthReport> {
         return Collections.unmodifiableList(summaries);
     }
 
-    private static List<VitalSignSummary> summarize(List<VitalSign> vitalSigns) {
+    private static List<VitalSignSummary> summarize(GenerateHealthReportCommand command, List<VitalSign> vitalSigns) {
+        if (vitalSigns == null || vitalSigns.isEmpty()) {
+            throw new IllegalArgumentException(VITAL_SIGNS_EMPTY_KEY);
+        }
+        var careRecipientProfileId = new CareRecipientProfileId(command.careRecipientProfileId());
+        if (vitalSigns.stream().anyMatch(vitalSign -> !vitalSign.getCareRecipientProfileId().equals(careRecipientProfileId))) {
+            throw new IllegalArgumentException(OUT_OF_SCOPE_KEY);
+        }
         var readingsByType = vitalSigns.stream()
                 .collect(Collectors.groupingBy(VitalSign::getVitalSignType, LinkedHashMap::new, Collectors.toList()));
 

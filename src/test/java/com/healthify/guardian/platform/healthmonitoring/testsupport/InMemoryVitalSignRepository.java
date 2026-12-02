@@ -4,6 +4,7 @@ import com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates.
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.CareRecipientProfileId;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.DateRange;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignId;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignStatistics;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignType;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.WearableDeviceId;
 import com.healthify.guardian.platform.healthmonitoring.domain.repositories.VitalSignRepository;
@@ -12,8 +13,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class InMemoryVitalSignRepository implements VitalSignRepository {
 
@@ -62,6 +65,23 @@ public class InMemoryVitalSignRepository implements VitalSignRepository {
         return store.findAll(vitalSign -> vitalSign.getCareRecipientProfileId().equals(careRecipientProfileId)
                         && !vitalSign.getMeasuredAt().isBefore(from) && vitalSign.getMeasuredAt().isBefore(to))
                 .stream().sorted(Comparator.comparing(VitalSign::getMeasuredAt)).toList();
+    }
+
+    // Tests keep few readings: the sampled history returns them as they are
+    @Override
+    public List<VitalSign> findSampledByCareRecipientProfileIdAndPeriod(
+            CareRecipientProfileId careRecipientProfileId, DateRange period, int maxPointsPerType) {
+        return findByCareRecipientProfileIdAndPeriod(careRecipientProfileId, period);
+    }
+
+    @Override
+    public List<VitalSignStatistics> summarizeByCareRecipientProfileIdAndPeriod(
+            CareRecipientProfileId careRecipientProfileId, DateRange period) {
+        var byType = findByCareRecipientProfileIdAndPeriod(careRecipientProfileId, period).stream()
+                .collect(Collectors.groupingBy(VitalSign::getVitalSignType, LinkedHashMap::new, Collectors.toList()));
+        return byType.entrySet().stream()
+                .map(entry -> VitalSignStatistics.of(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     @Override

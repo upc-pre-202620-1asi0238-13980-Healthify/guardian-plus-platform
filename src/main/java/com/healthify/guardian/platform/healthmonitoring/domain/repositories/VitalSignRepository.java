@@ -4,6 +4,7 @@ import com.healthify.guardian.platform.healthmonitoring.domain.model.aggregates.
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.CareRecipientProfileId;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.DateRange;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignId;
+import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignStatistics;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.VitalSignType;
 import com.healthify.guardian.platform.healthmonitoring.domain.model.valueobjects.WearableDeviceId;
 
@@ -46,6 +47,24 @@ public interface VitalSignRepository {
      * Retrieves the readings of a care recipient measured within a period (whole UTC days), oldest first.
      */
     List<VitalSign> findByCareRecipientProfileIdAndPeriod(CareRecipientProfileId careRecipientProfileId, DateRange period);
+
+    /**
+     * Retrieves the readings of a care recipient within a period, oldest first, averaged into at most
+     * {@code maxPointsPerType} intervals per vital sign type, so a long period never loads every raw
+     * reading. An interval holding a single reading returns it unchanged.
+     *
+     * @param maxPointsPerType highest number of points returned for each vital sign type
+     */
+    List<VitalSign> findSampledByCareRecipientProfileIdAndPeriod(
+            CareRecipientProfileId careRecipientProfileId, DateRange period, int maxPointsPerType);
+
+    /**
+     * Computes, for each vital sign type with readings in the period, how many there were, their
+     * average, minimum and maximum and how many left the normal range, without loading the readings.
+     * Types without readings are left out.
+     */
+    List<VitalSignStatistics> summarizeByCareRecipientProfileIdAndPeriod(
+            CareRecipientProfileId careRecipientProfileId, DateRange period);
 
     /**
      * Whether a reading was already stored for the same device, type and measurement instant,

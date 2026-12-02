@@ -54,12 +54,13 @@ public class HealthReportCommandServiceImpl implements HealthReportCommandServic
         try {
             var careRecipientProfileId = new CareRecipientProfileId(command.careRecipientProfileId());
             var period = new DateRange(command.periodStart(), command.periodEnd());
-            var vitalSigns = vitalSignRepository.findByCareRecipientProfileIdAndPeriod(careRecipientProfileId, period);
-            if (vitalSigns.isEmpty()) {
+            // The database computes the statistics: a week of raw readings does not fit in memory
+            var statistics = vitalSignRepository.summarizeByCareRecipientProfileIdAndPeriod(careRecipientProfileId, period);
+            if (statistics.isEmpty()) {
                 return Result.failure(ApplicationError.businessRuleViolation(
                         "generate-health-report", MessageResolver.resolveOrDefault(NO_READINGS_KEY, NO_READINGS_KEY)));
             }
-            var report = new HealthReport(command, vitalSigns);
+            var report = HealthReport.fromStatistics(command, statistics);
             return Result.success(healthReportRepository.save(report));
         } catch (IllegalArgumentException e) {
             return Result.failure(ApplicationError.validationError(
