@@ -19,6 +19,9 @@ import java.util.Optional;
 @Service
 public class VitalSignQueryServiceImpl implements VitalSignQueryService {
 
+    // Enough for a chart of any period, and a response of a few hundred kilobytes at most
+    static final int HISTORY_POINTS_PER_TYPE = 288;
+
     private final VitalSignRepository vitalSignRepository;
 
     public VitalSignQueryServiceImpl(VitalSignRepository vitalSignRepository) {
@@ -36,7 +39,10 @@ public class VitalSignQueryServiceImpl implements VitalSignQueryService {
 
     @Override
     public List<VitalSign> handle(GetVitalSignsByCareRecipientProfileIdAndPeriodQuery query) {
-        return vitalSignRepository.findByCareRecipientProfileIdAndPeriod(query.careRecipientProfileId(), query.dateRange());
+        // The wearable reports every few seconds: a raw week is hundreds of thousands of readings, so the
+        // history returns them averaged into at most HISTORY_POINTS_PER_TYPE points per vital sign type
+        return vitalSignRepository.findSampledByCareRecipientProfileIdAndPeriod(
+                query.careRecipientProfileId(), query.dateRange(), HISTORY_POINTS_PER_TYPE);
     }
 
     @Override

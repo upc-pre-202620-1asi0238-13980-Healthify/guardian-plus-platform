@@ -5,8 +5,9 @@ services:
     env_file: .env
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      # VM has 1 GiB of RAM, shared with Caddy, Mosquitto and the simulator
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+UseSerialGC
+      # Leave room for Caddy, Mosquitto and the simulator; exit on OutOfMemoryError so Docker restarts the app
+      # instead of leaving it up without serving requests
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
       # Telemetry (vitals, activity and sleep, location) from the broker of this same stack
       HEALTH_MONITORING_MQTT_ENABLED: "true"
       HEALTH_MONITORING_MQTT_BROKER_URL: ws://mosquitto:9001
@@ -14,7 +15,7 @@ services:
       CARE_ROUTINES_WELLNESS_MQTT_BROKER_URL: ws://mosquitto:9001
       MOBILITY_GEOFENCING_MQTT_ENABLED: "true"
       MOBILITY_GEOFENCING_MQTT_BROKER_URL: ws://mosquitto:9001
-    mem_limit: 640m
+    mem_limit: 2g
     expose:
       - "8080"
     depends_on:
