@@ -9,9 +9,10 @@ HELP.md
 *.ipr
 
 ### VS Code ###
-.vscode/
 ### Deployment ###
 deploy/.env
 
 ### Local secrets (Brevo key, JWT and HMAC keys), loaded by Spring Boot from ./config ###
 /config/
+config.bat
+node_modules
